@@ -12,6 +12,9 @@ export default async function HomePage() {
       users (
         trust_id,
         rank
+      ),
+      evaluations (
+        type
       )
     `)
     .order('created_at', { ascending: false });
@@ -19,6 +22,19 @@ export default async function HomePage() {
   if (error) {
     console.error('Error fetching posts:', error);
   }
+
+  // Transform posts to count evaluations
+  const transformedPosts = posts?.map(post => {
+    const evals = post.evaluations as { type: string }[] || [];
+    return {
+      ...post,
+      evaluations: {
+        correct: evals.filter(e => e.type === 'Correct').length,
+        useful: evals.filter(e => e.type === 'Useful').length,
+        constructive: evals.filter(e => e.type === 'Constructive').length,
+      }
+    };
+  });
 
   return (
     <div className="max-w-2xl mx-auto space-y-10 py-4">
@@ -50,8 +66,8 @@ export default async function HomePage() {
         </div>
 
         <div className="grid gap-6">
-          {posts && posts.length > 0 ? (
-            posts.map((post) => (
+          {transformedPosts && transformedPosts.length > 0 ? (
+            transformedPosts.map((post) => (
               <PostCard key={post.id} post={post as any} />
             ))
           ) : (

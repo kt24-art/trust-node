@@ -52,6 +52,23 @@ export async function ensureSupabaseUser() {
     console.error('Error syncing user to Supabase:', error)
     throw error
   }
+
+  // Ensure scores record exists
+  const { error: scoreError } = await supabase
+    .from('scores')
+    .upsert(
+      {
+        user_id: data.id,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    )
+
+  if (scoreError) {
+    console.error('Error ensuring score record:', scoreError)
+    // We don't necessarily want to fail user sync if score fails, 
+    // but it's better to keep them in sync.
+  }
   
   return data
 }

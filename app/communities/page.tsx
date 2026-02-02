@@ -1,35 +1,48 @@
-import { Lock, Users, ArrowRight } from "lucide-react";
+import { Lock, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/server";
+import { JoinCommunityButton } from "@/components/join-community-button";
 
-const communities = [
-  {
-    id: "1",
-    name: "シニアエンジニアの知恵袋",
-    description: "実務経験10年以上のエンジニアによる、深い技術論とキャリア相談の場。",
-    required_score: 600,
-    members: 124,
-    tags: ["Tech", "Career"],
-  },
-  {
-    id: "2",
-    name: "次世代経営者サロン",
-    description: "30代以下の若手経営者・起業家限定。匿名だからこそ話せる経営の悩み。",
-    required_score: 750,
-    members: 45,
-    tags: ["Business", "Startup"],
-  },
-  {
-    id: "3",
-    name: "AI・データサイエンス深掘り会",
-    description: "最新論文の解説や、実務でのAI活用事例を共有するコミュニティ。",
-    required_score: 500,
-    members: 230,
-    tags: ["AI", "Tech"],
-  },
-];
+export default async function CommunitiesPage() {
+  const supabase = await createClient();
+  
+  // 1. Fetch communities
+  let { data: communities } = await supabase
+    .from('communities')
+    .select(`
+      *,
+      community_members (count)
+    `);
 
-export default function CommunitiesPage() {
-  const userScore = 850;
+  // 2. Fetch user score
+  const { data: userData } = await supabase.auth.getUser();
+  let userScore = 0;
+  let joinedCommunities: string[] = [];
+
+  if (userData.user) {
+    const { data: userProfile } = await supabase
+      .from('users')
+      .select('id')
+      .eq('clerk_user_id', userData.user.id)
+      .single();
+
+    if (userProfile) {
+      const { data: scoreData } = await supabase
+        .from('scores')
+        .select('total_score')
+        .eq('user_id', userProfile.id)
+        .single();
+      
+      userScore = scoreData?.total_score || 0;
+
+      const { data: members } = await supabase
+        .from('community_members')
+        .select('community_id')
+        .eq('user_id', userProfile.id);
+      
+      joinedCommunities = members?.map(m => m.community_id) || [];
+    }
+  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-12 py-8 px-4">
@@ -44,8 +57,11 @@ export default function CommunitiesPage() {
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {communities.map((comm) => {
+        {communities?.map((comm) => {
           const isLocked = userScore < comm.required_score;
+          const isJoined = joinedCommunities.includes(comm.id);
+          const memberCount = comm.community_members?.[0]?.count || 0;
+
           return (
             <div 
               key={comm.id} 
@@ -61,13 +77,6 @@ export default function CommunitiesPage() {
                   <div className="w-12 h-12 bg-slate-900 rounded-2xl flex items-center justify-center text-white font-bold shadow-lg shadow-slate-900/10">
                     {comm.name[0]}
                   </div>
-                  <div className="flex gap-2">
-                    {comm.tags.map(tag => (
-                      <span key={tag} className="text-[10px] bg-slate-100 text-slate-500 px-2.5 py-1 rounded-lg font-bold uppercase tracking-wider">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
                 </div>
 
                 <div className="space-y-2">
@@ -82,7 +91,7 @@ export default function CommunitiesPage() {
                 <div className="flex items-center gap-6 pt-2">
                   <div className="flex items-center gap-2 text-slate-400">
                     <Users className="h-4 w-4" />
-                    <span className="text-xs font-bold">{comm.members} members</span>
+                    <span className="text-xs font-bold">{memberCount} members</span>
                   </div>
                   <div className={cn(
                     "flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-tight uppercase",
@@ -95,23 +104,24 @@ export default function CommunitiesPage() {
               </div>
 
               <div className="mt-8">
-                {isLocked ? (
-                  <div className="w-full text-center py-3 px-4 border border-slate-200 rounded-2xl bg-slate-50 text-slate-400 text-xs font-bold tracking-wide uppercase">
-                    Locked
-                  </div>
-                ) : (
-                  <button className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white py-3.5 rounded-2xl text-sm font-bold hover:bg-slate-800 transition-all shadow-sm hover:shadow-lg hover:shadow-slate-900/10 active:scale-[0.98]">
-                    Join Community
-                    <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-                  </button>
-                )}
+                <JoinCommunityButton 
+                  communityId={comm.id} 
+                  isLocked={isLocked} 
+                  isJoined={isJoined} 
+                />
               </div>
             </div>
           );
         })}
+        {(!communities || communities.length === 0) && (
+          <div className="col-span-full text-center py-12 text-slate-500">
+            コミュニティがまだありません。
+          </div>
+        )}
       </div>
     </div>
   );
 }
+
 
 

@@ -1,13 +1,16 @@
 "use client";
 
-import { CheckCircle2, Lightbulb, MessageSquare, Reply, Share2 } from "lucide-react";
+import { CheckCircle2, Lightbulb, MessageSquare, Reply, Share2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { createEvaluation, EvaluationType } from "@/app/actions/evaluations";
+import { useState } from "react";
 
 interface PostCardProps {
   post: {
     id: string;
     content: string;
     created_at: string;
+    user_id: string;
     users?: {
       trust_id: string;
       rank: string;
@@ -44,6 +47,8 @@ function formatTimeDistance(date: Date) {
 }
 
 export function PostCard({ post }: PostCardProps) {
+  const [isEvaluating, setIsEvaluating] = useState<string | null>(null);
+  
   const trustId = post.users?.trust_id || post.trust_id || "Unknown";
   const rank = (post.users?.rank || post.rank || "D") as "S" | "A" | "B" | "C" | "D";
   
@@ -59,6 +64,20 @@ export function PostCard({ post }: PostCardProps) {
     correct: 0,
     useful: 0,
     constructive: 0,
+  };
+
+  const handleEvaluate = async (type: EvaluationType) => {
+    setIsEvaluating(type);
+    try {
+      const result = await createEvaluation(post.id, type);
+      if (!result.success) {
+        alert(result.error);
+      }
+    } catch (error) {
+      alert("評価に失敗しました");
+    } finally {
+      setIsEvaluating(null);
+    }
   };
 
   return (
@@ -89,19 +108,25 @@ export function PostCard({ post }: PostCardProps) {
 
       <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-5">
         {[
-          { icon: CheckCircle2, label: "正確", count: evaluations.correct, color: "text-emerald-500", bg: "hover:bg-emerald-50" },
-          { icon: Lightbulb, label: "有益", count: evaluations.useful, color: "text-amber-500", bg: "hover:bg-amber-50" },
-          { icon: MessageSquare, label: "建設的", count: evaluations.constructive, color: "text-blue-500", bg: "hover:bg-blue-50" },
+          { icon: CheckCircle2, label: "正確", type: 'Correct' as EvaluationType, count: evaluations.correct, color: "text-emerald-500", bg: "hover:bg-emerald-50" },
+          { icon: Lightbulb, label: "有益", type: 'Useful' as EvaluationType, count: evaluations.useful, color: "text-amber-500", bg: "hover:bg-amber-50" },
+          { icon: MessageSquare, label: "建設的", type: 'Constructive' as EvaluationType, count: evaluations.constructive, color: "text-blue-500", bg: "hover:bg-blue-50" },
         ].map((item) => (
           <button
             key={item.label}
+            onClick={() => handleEvaluate(item.type)}
+            disabled={!!isEvaluating}
             className={cn(
               "flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all text-slate-600 text-[13px] font-semibold border border-transparent",
               item.bg,
-              "hover:border-slate-100 active:scale-95"
+              "hover:border-slate-100 active:scale-95 disabled:opacity-50"
             )}
           >
-            <item.icon className={cn("h-4 w-4", item.color)} />
+            {isEvaluating === item.type ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <item.icon className={cn("h-4 w-4", item.color)} />
+            )}
             <span>{item.label}</span>
             <span className="text-slate-400 font-medium ml-0.5">{item.count}</span>
           </button>
